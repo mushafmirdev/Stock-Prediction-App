@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LSTM Stock Predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root {
+    --bg:       #080c12;
+    --surface:  #0e1620;
+    --border:   #1e2d42;
+    --accent:   #00d4ff;
+    --green:    #00e676;
+    --red:      #ff4444;
+    --orange:   #ffaa00;
+    --text:     #e8f0fe;
+    --muted:    #6b7fa3;
+    --mono:     'Space Mono', monospace;
+    --sans:     'DM Sans', sans-serif;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+  }
+
+  /* ── GRID BACKGROUND ── */
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(rgba(0,212,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events:none;
+    z-index:0;
+  }
+
+  .wrapper { position:relative; z-index:1; max-width:1100px; margin:0 auto; padding:40px 24px; }
+
+  /* ── HEADER ── */
+  header { margin-bottom:40px; }
+  .badge {
+    display:inline-block;
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--accent);
+    background:rgba(0,212,255,.08);
+    border:1px solid rgba(0,212,255,.2);
+    border-radius:4px;
+    padding:4px 10px;
+    letter-spacing:.1em;
+    margin-bottom:14px;
+  }
+  h1 {
+    font-family:var(--mono);
+    font-size:clamp(22px,4vw,36px);
+    font-weight:700;
+    letter-spacing:-.02em;
+    line-height:1.1;
+  }
+  h1 span { color:var(--accent); }
+  .subtitle { color:var(--muted); font-size:14px; margin-top:8px; }
+
+  /* ── SEARCH BAR ── */
+  .search-row {
+    display:flex; gap:12px; margin-bottom:36px;
+  }
+  .search-row input {
+    flex:1;
+    background:var(--surface);
+    border:1px solid var(--border);
+    color:var(--text);
+    font-family:var(--mono);
+    font-size:15px;
+    padding:14px 18px;
+    border-radius:8px;
+    outline:none;
+    text-transform:uppercase;
+    transition:border .2s;
+  }
+  .search-row input:focus { border-color:var(--accent); }
+  .search-row input::placeholder { color:var(--muted); text-transform:none; }
+
+  .btn {
+    background:var(--accent);
+    color:#000;
+    font-family:var(--mono);
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:.08em;
+    border:none;
+    border-radius:8px;
+    padding:14px 28px;
+    cursor:pointer;
+    transition:opacity .2s, transform .1s;
+  }
+  .btn:hover { opacity:.85; }
+  .btn:active { transform:scale(.97); }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+
+  /* ── QUICK TICKERS ── */
+  .quick { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:36px; }
+  .chip {
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--muted);
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:4px;
+    padding:5px 12px;
+    cursor:pointer;
+    transition:all .2s;
+  }
+  .chip:hover { color:var(--accent); border-color:var(--accent); }
+
+  /* ── RESULT SECTIONS (hidden until loaded) ── */
+  #results { display:none; }
+
+  /* ── METRICS GRID ── */
+  .metrics {
+    display:grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap:14px;
+    margin-bottom:28px;
+  }
+  .metric-card {
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:18px;
+    position:relative;
+    overflow:hidden;
+  }
+  .metric-card::before {
+    content:'';
+    position:absolute; top:0; left:0; right:0;
+    height:2px;
+    background:var(--accent);
+    opacity:.5;
+  }
+  .metric-card.green::before { background:var(--green); }
+  .metric-card.orange::before { background:var(--orange); }
+  .metric-card.red::before { background:var(--red); }
+
+  .metric-label {
+    font-size:11px;
+    font-family:var(--mono);
+    color:var(--muted);
+    letter-spacing:.08em;
+    margin-bottom:8px;
+  }
+  .metric-value {
+    font-family:var(--mono);
+    font-size:22px;
+    font-weight:700;
+    color:var(--text);
+  }
+  .metric-value.big { font-size:28px; color:var(--green); }
+
+  /* ── CHART ── */
+  .chart-card {
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:24px;
+    margin-bottom:28px;
+  }
+  .chart-header {
+    display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:20px;
+  }
+  .chart-title { font-family:var(--mono); font-size:13px; letter-spacing:.06em; color:var(--muted); }
+  .legend { display:flex; gap:18px; }
+  .legend-item { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+  .dot { width:8px; height:8px; border-radius:50%; }
+
+  /* ── LOADER ── */
+  #loader {
+    display:none;
+    text-align:center;
+    padding:60px;
+    color:var(--muted);
+    font-family:var(--mono);
+    font-size:13px;
+    letter-spacing:.1em;
+  }
+  .spinner {
+    width:32px; height:32px;
+    border:2px solid var(--border);
+    border-top-color:var(--accent);
+    border-radius:50%;
+    animation:spin .8s linear infinite;
+    margin:0 auto 16px;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* ── ERROR ── */
+  #error-box {
+    display:none;
+    background:rgba(255,68,68,.08);
+    border:1px solid rgba(255,68,68,.3);
+    border-radius:8px;
+    padding:16px 20px;
+    color:var(--red);
+    font-family:var(--mono);
+    font-size:13px;
+    margin-bottom:24px;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    margin-top:60px;
+    text-align:center;
+    color:var(--muted);
+    font-size:12px;
+    font-family:var(--mono);
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <div class="badge">⬡ LSTM NEURAL NETWORK</div>
+    <h1>Stock Price<br/><span>Predictor</span></h1>
+    <p class="subtitle">SZABIST ANN Lab — Mushaf Ali & Sajid Ali</p>
+  </header>
+
+  <div class="search-row">
+    <input id="ticker-input" type="text" placeholder="Enter stock ticker (e.g. AAPL)" maxlength="10"/>
+    <button class="btn" id="predict-btn" onclick="runPrediction()">PREDICT →</button>
+  </div>
+
+  <div class="quick">
+    <span class="chip" onclick="quickPick('AAPL')">AAPL</span>
+    <span class="chip" onclick="quickPick('GOOGL')">GOOGL</span>
+    <span class="chip" onclick="quickPick('TSLA')">TSLA</span>
+    <span class="chip" onclick="quickPick('MSFT')">MSFT</span>
+    <span class="chip" onclick="quickPick('AMZN')">AMZN</span>
+  </div>
+
+  <div id="error-box"></div>
+  <div id="loader"><div class="spinner"></div>FETCHING DATA & PREDICTING...</div>
+
+  <div id="results">
+    <!-- Metrics -->
+    <div class="metrics">
+      <div class="metric-card green">
+        <div class="metric-label">ACCURACY</div>
+        <div class="metric-value big" id="m-accuracy">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">RMSE ($)</div>
+        <div class="metric-value" id="m-rmse">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">MAE ($)</div>
+        <div class="metric-value" id="m-mae">—</div>
+      </div>
+      <div class="metric-card orange">
+        <div class="metric-label">R² SCORE</div>
+        <div class="metric-value" id="m-r2">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">MAPE (%)</div>
+        <div class="metric-value" id="m-mape">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">MSE</div>
+        <div class="metric-value" id="m-mse">—</div>
+      </div>
+    </div>
+
+    <!-- Chart -->
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title" id="chart-title">ACTUAL VS PREDICTED</div>
+        <div class="legend">
+          <div class="legend-item"><div class="dot" style="background:#ffaa00"></div>Actual</div>
+          <div class="legend-item"><div class="dot" style="background:#00d4ff"></div>Predicted</div>
+        </div>
+      </div>
+      <canvas id="stockChart" height="100"></canvas>
+    </div>
+
+    <!-- Current & Next -->
+    <div class="metrics">
+      <div class="metric-card">
+        <div class="metric-label">CURRENT PRICE</div>
+        <div class="metric-value" id="m-current">—</div>
+      </div>
+      <div class="metric-card green">
+        <div class="metric-label">LAST PREDICTED</div>
+        <div class="metric-value" id="m-next">—</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>SZABIST ISLAMABAD · BS(AI)-5A · ANN LAB PROJECT 2024</footer>
+</div>
+
+<script>
+let chartInstance = null;
+
+function quickPick(ticker) {
+  document.getElementById('ticker-input').value = ticker;
+  runPrediction();
+}
+
+async function runPrediction() {
+  const ticker = document.getElementById('ticker-input').value.trim();
+  if (!ticker) return;
+
+  // UI state
+  document.getElementById('results').style.display   = 'none';
+  document.getElementById('error-box').style.display = 'none';
+  document.getElementById('loader').style.display    = 'block';
+  document.getElementById('predict-btn').disabled    = true;
+
+  try {
+    const res  = await fetch('/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticker })
+    });
+    const data = await res.json();
+
+    if (!res.ok) throw new Error(data.error || 'Prediction failed');
+
+    // Fill metrics
+    const m = data.metrics;
+    document.getElementById('m-accuracy').textContent = m.accuracy + '%';
+    document.getElementById('m-rmse').textContent     = '$' + m.rmse;
+    document.getElementById('m-mae').textContent      = '$' + m.mae;
+    document.getElementById('m-r2').textContent       = m.r2;
+    document.getElementById('m-mape').textContent     = m.mape + '%';
+    document.getElementById('m-mse').textContent      = m.mse;
+    document.getElementById('m-current').textContent  = '$' + data.current_price;
+    document.getElementById('m-next').textContent     = '$' + data.next_prediction;
+    document.getElementById('chart-title').textContent = data.ticker + ' — LAST 30 DAYS';
+
+    // Draw chart
+    drawChart(data.dates, data.actual, data.predicted);
+
+    document.getElementById('loader').style.display  = 'none';
+    document.getElementById('results').style.display = 'block';
+  } catch(err) {
+    document.getElementById('loader').style.display    = 'none';
+    document.getElementById('error-box').style.display = 'block';
+    document.getElementById('error-box').textContent   = '✖ ' + err.message;
+  }
+
+  document.getElementById('predict-btn').disabled = false;
+}
+
+function drawChart(labels, actual, predicted) {
+  if (chartInstance) chartInstance.destroy();
+  const ctx = document.getElementById('stockChart').getContext('2d');
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Actual',
+          data: actual,
+          borderColor: '#ffaa00',
+          backgroundColor: 'rgba(255,170,0,.06)',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.3,
+          fill: true,
+        },
+        {
+          label: 'Predicted',
+          data: predicted,
+          borderColor: '#00d4ff',
+          backgroundColor: 'rgba(0,212,255,.06)',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.3,
+          fill: true,
+          borderDash: [5, 3],
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          ticks: { color: '#6b7fa3', font: { family: 'Space Mono', size: 10 }, maxTicksLimit: 8 },
+          grid:  { color: 'rgba(255,255,255,.04)' }
+        },
+        y: {
+          ticks: { color: '#6b7fa3', font: { family: 'Space Mono', size: 11 }, callback: v => '$'+v },
+          grid:  { color: 'rgba(255,255,255,.04)' }
+        }
+      }
+    }
+  });
+}
+
+// Enter key support
+document.getElementById('ticker-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') runPrediction();
+});
+</script>
+</body>
+</html>
