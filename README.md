@@ -8,10 +8,10 @@
 stock_app/
 ├── app.py                  ← Flask backend
 ├── requirements.txt        ← Python dependencies
+|__ dataset.csv
 ├── templates/
 │   └── index.html          ← Frontend UI
-└── model/
-    └── lstm_model.keras    ← Your trained model (paste here)
+└── lstm_model.keras    ← Your trained model (paste here)
 ```
 
 ---
