@@ -1,5 +1,5 @@
 # LSTM Stock Price Predictor — Flask App
-**SZABIST ANN Lab | BS(AI)-5A | Mushaf Ali & Sajid Ali**
+**SZABIST ANN Lab | BS(AI)-5A | Mushaf Ali & Mudassir Rahim**
 
 ---
 
